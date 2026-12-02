@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>车联网 Demo · AWS IoT Core</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>车联网 Demo <span>AWS IoT Core · Device Shadow · Rules Engine</span></h1>
+  <div class="flow">
+    <span class="node car">车辆 T-Box</span><i>MQTT / WSS + SigV4</i>
+    <span class="node iot">IoT Core</span><i>Rule: vehicle/+/telemetry</i>
+    <span class="node ddb">DynamoDB (TTL)</span>
+    <span class="sep">|</span>
+    <span class="node app">车主 App</span><i>desired ⇄ delta ⇄ reported</i>
+    <span class="node iot">Device Shadow</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel" id="car-panel">
+    <h2>① 车辆模拟器 <small id="car-id"></small></h2>
+    <div class="conn"><span class="dot" id="car-dot"></span><span id="car-conn">未启动</span></div>
+    <div class="btns">
+      <button id="car-start" class="primary">启动车辆</button>
+      <button id="car-net" disabled>模拟断网（进隧道）</button>
+    </div>
+    <div class="stats">
+      <div><label>车速</label><b id="c-speed">-</b><em>km/h</em></div>
+      <div><label>电量</label><b id="c-battery">-</b><em>%</em></div>
+      <div><label>空调</label><b id="c-ac">-</b><em></em></div>
+      <div><label>设定温度</label><b id="c-temp">-</b><em>°C</em></div>
+      <div><label>车内温度</label><b id="c-cabin">-</b><em>°C</em></div>
+      <div><label>已上报</label><b id="c-sent">0</b><em>条</em></div>
+    </div>
+    <p class="hint">车每秒 publish 到 <code>vehicle/<span class="vin"></span>/telemetry</code>，订阅 <code>shadow/update/delta</code> 等待指令；重连后先 <code>shadow/get</code> 补拉离线期间的指令。</p>
+  </section>
+
+  <section class="panel" id="app-panel">
+    <h2>② 车主 App <small>实时位置</small></h2>
+    <div class="conn"><span class="dot" id="app-dot"></span><span id="app-conn">连接中…</span><span id="car-online" class="badge">车辆：未知</span></div>
+    <div id="map"></div>
+    <div class="dash">
+      <div><label>车速</label><b id="a-speed">-</b></div>
+      <div><label>电量</label><b id="a-battery">-</b></div>
+      <div><label>车内</label><b id="a-cabin">-</b></div>
+      <div><label>空调</label><b id="a-ac">-</b></div>
+    </div>
+    <div class="btns">
+      <button id="ac-toggle" class="primary">远程开空调</button>
+      <button id="temp-down">－</button><span id="temp-set" class="temp">22°C</span><button id="temp-up">＋</button>
+      <button id="history">加载历史轨迹（DynamoDB）</button>
+    </div>
+    <p id="cmd-status" class="hint"></p>
+  </section>
+
+  <section class="panel" id="shadow-panel">
+    <h2>③ Device Shadow <small id="shadow-ver"></small></h2>
+    <div class="shadow">
+      <div><h3>desired <small>App 想要的</small></h3><pre id="s-desired">-</pre></div>
+      <div><h3>reported <small>车实际的</small></h3><pre id="s-reported">-</pre></div>
+      <div class="delta"><h3>delta <small>待车执行</small></h3><pre id="s-delta">-</pre></div>
+    </div>
+    <h2 class="logtitle">MQTT 消息流</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/mqtt.min.js"></script>
+<script src="config.js"></script>
+<script src="route.js"></script>
+<script src="aws.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
