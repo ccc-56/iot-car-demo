@@ -32,6 +32,8 @@ IoT Core → 左侧 **Manage → All devices → Things** → **Create things** 
 - Next → 证书页选 **Skip creating a certificate at this time** → **Create thing**
 
 > 原理：Thing 是车在云端的"档案"；Shadow 是这辆车的状态副本（JSON 文档）。
+> 注：Console 建的 Shadow 里默认带一个 `"welcome": "aws-iot"`，不用管它。
+> **重要**：Console 的 Shadow 页面只显示 desired 和 reported，**不显示 delta**。delta 是 AWS 实时算出来的，只出现在 MQTT 消息里（`update/delta` 推送、`get/accepted` 回复）。下面都用 MQTT test client 看 delta。
 
 ## 步骤 3：建规则，把上报数据写进 DynamoDB
 
@@ -86,7 +88,10 @@ IoT Core → 左侧 **Test → MQTT test client**
      ```json
      {"state": {"reported": {"ac": "on", "temp": 22}}}
      ```
-5. 刷新 Shadow 页面：desired 和 reported 一致，**Delta 消失**（命令执行完成）
+5. 确认 delta 消失（命令执行完成）：
+   - **Subscribe**：`$aws/things/iotlab-car-001/shadow/get/accepted`
+   - **Publish**：Topic `$aws/things/iotlab-car-001/shadow/get`，Payload `{}`
+   - get/accepted 收到的回复里有 desired 和 reported，两边一致，**没有 `delta` 字段**
 
 ## 步骤 6：车离线时下命令
 
@@ -95,12 +100,12 @@ IoT Core → 左侧 **Test → MQTT test client**
    ```json
    {"state": {"desired": {"temp": 18}}}
    ```
-   → Update。此时没人收到命令，但 Shadow 页面能看到 **Delta：temp 18** 一直挂着
+   → Update。此时没人订阅 delta，命令没人收到，但它存在 Shadow 里：Shadow 页面能看到 desired 的 temp 是 18、reported 还是 22
 3. 模拟"车上线后主动查一次"：
-   - **Subscribe**：`$aws/things/iotlab-car-001/shadow/get/accepted`
+   - get/accepted 在步骤 5 已经订阅过，保持即可
    - **Publish**：Topic `$aws/things/iotlab-car-001/shadow/get`，Payload `{}`
    - get/accepted 收到完整 Shadow，里面 `"delta": {"temp": 18}` —— 车拿到了离线期间的命令
-4. 车回报：Publish 到 `$aws/things/iotlab-car-001/shadow/update`，Payload `{"state": {"reported": {"temp": 18}}}` → 刷新 Shadow，Delta 消失
+4. 车回报：Publish 到 `$aws/things/iotlab-car-001/shadow/update`，Payload `{"state": {"reported": {"temp": 18}}}` → 再 Publish 一次 `shadow/get`，回复里没有 `delta` 了
 
 > 原理：delta 消息是"推"，车不在线就错过；但 Shadow 文档一直存着期望状态，车上线后用 `get` "拉"一次就能补上。这就是车联网弱网场景必须用 Shadow 的原因。
 
@@ -109,6 +114,8 @@ IoT Core → 左侧 **Test → MQTT test client**
 ## 清理（按顺序）
 
 1. IoT Core → Message routing → Rules → `iotlab_car_gps` → **Delete**
-2. IoT Core → Things → `iotlab-car-001` → **Delete**（会连同 Shadow 一起删）
-3. IAM → Roles → 搜 `iotlab-rule-role` → **Delete**
-4. DynamoDB → Tables → `iotlab-car-telemetry` → **Delete**
+2. 先删 Shadow：Things → `iotlab-car-001` → Device Shadows → 勾选 **Classic Shadow** → **Delete**
+   （**删 Thing 不会自动删 Shadow**，必须单独删，否则下次建同名 Thing 时旧状态还在）
+3. IoT Core → Things → `iotlab-car-001` → **Delete**
+4. IAM → Roles → 搜 `iotlab-rule-role` → **Delete**
+5. DynamoDB → Tables → `iotlab-car-telemetry` → **Delete**
